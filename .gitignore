@@ -1,0 +1,6 @@
+config.local.php
+database.sql
+setup_admin.php
+*.log
+.DS_Store
+Thumbs.db

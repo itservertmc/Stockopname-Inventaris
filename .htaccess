@@ -1,0 +1,20 @@
+Options -Indexes
+
+# Blokir akses langsung ke file konfigurasi, SQL, env, log, dan dotfile
+<FilesMatch "(^(\.|config(\.local(\.example)?)?\.php$)|.*\.(sql|log|md|ini|env)$)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# Aktifkan di hosting jika SSL aktif dan ingin memaksa HTTP -> HTTPS (jangan aktifkan jika pakai Cloudflare Flexible SSL)
+# <IfModule mod_rewrite.c>
+#   RewriteEngine On
+#   RewriteCond %{HTTPS} !=on
+#   RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+#   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+# </IfModule>
