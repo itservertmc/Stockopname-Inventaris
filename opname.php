@@ -9,6 +9,7 @@ header('Referrer-Policy: same-origin');
 
 $pdo = db();
 $loggedUser = current_user();
+$isAdmin = is_admin();
 $lastPetugas = (string)($loggedUser['nama_lengkap'] ?? ($_SESSION['last_petugas'] ?? 'IT Staff'));
 $bulanIndo = ['', 'JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
 $defaultPeriode = $bulanIndo[(int)date('n')] . ' ' . date('Y');
@@ -19,7 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
     $asetId = (int)($_POST['aset_id'] ?? 0);
     $periode = trim((string)($_POST['periode'] ?? '')) ?: $defaultPeriode;
-    $petugas = trim((string)($_POST['petugas'] ?? '')) ?: $lastPetugas;
+    $petugas = $isAdmin
+        ? (trim((string)($_POST['petugas'] ?? '')) ?: $lastPetugas)
+        : (string)($loggedUser['nama_lengkap'] ?? $loggedUser['username'] ?? $lastPetugas);
     $_SESSION['last_petugas'] = $petugas;
 
     $statusHasil = (string)($_POST['status_hasil'] ?? 'SESUAI');
@@ -35,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $catatanTemuan = trim((string)($_POST['catatan'] ?? '')) ?: null;
     $tglOpname = date('Y-m-d H:i:s');
 
-    $updateMasterNotes = isset($_POST['update_master_notes']);
+    $updateMasterNotes = $isAdmin && isset($_POST['update_master_notes']);
     $catatanIt = trim((string)($_POST['catatan_it'] ?? '')) ?: null;
     $keputusan = trim((string)($_POST['keputusan'] ?? '')) ?: null;
 
@@ -191,20 +194,23 @@ $inputCls = 'w-full mt-1 px-3 py-2.5 text-[13px] bg-slate-50 focus:bg-white bord
 
 <header class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
   <div class="max-w-lg mx-auto px-4 h-16 flex items-center justify-between gap-2">
-    <a href="index.php" class="flex items-center gap-2.5 min-w-0">
-      <img src="assets/tm_logo.png" alt="<?= e($company) ?>" data-company="<?= e($company) ?>" class="h-7 w-auto object-contain shrink-0"
-           onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'text-xs font-extrabold text-tm-navy tracking-tight whitespace-nowrap',textContent:this.dataset.company}))">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <a href="index.php" title="Kembali ke daftar aset" aria-label="Kembali ke daftar aset"
+         class="group inline-flex items-center justify-center h-9 w-9 rounded-lg bg-slate-50 hover:bg-tm-soft text-slate-600 hover:text-tm-navy border border-slate-200 hover:border-tm-cobalt/30 transition shrink-0">
+        <svg class="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+      </a>
       <div class="h-6 w-px bg-slate-200 shrink-0"></div>
-      <div class="truncate">
-        <h1 class="font-bold text-[13.5px] text-slate-900 leading-tight truncate">Cek opname IT</h1>
-        <p class="text-[11px] text-slate-500 truncate"><?= e($loggedUser['nama_lengkap'] ?? $company) ?></p>
-      </div>
-    </a>
+      <a href="index.php" class="flex items-center gap-2 min-w-0">
+        <img src="assets/tm_logo.png" alt="<?= e($company) ?>" data-company="<?= e($company) ?>" class="h-7 w-auto object-contain shrink-0"
+             onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'text-xs font-extrabold text-tm-navy tracking-tight whitespace-nowrap',textContent:this.dataset.company}))">
+        <div class="truncate">
+          <h1 class="font-bold text-[13.5px] text-slate-900 leading-tight truncate">Cek opname IT</h1>
+          <p class="text-[11px] text-slate-500 truncate"><?= e($loggedUser['nama_lengkap'] ?? $company) ?></p>
+        </div>
+      </a>
+    </div>
 
     <div class="flex items-center gap-1.5 shrink-0">
-      <a href="index.php" class="inline-flex items-center h-9 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-xs font-medium px-3 rounded-lg transition">
-        Daftar
-      </a>
       <form method="post" action="logout.php" class="inline">
         <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
         <button type="submit" title="Keluar" aria-label="Keluar" class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
@@ -216,6 +222,15 @@ $inputCls = 'w-full mt-1 px-3 py-2.5 text-[13px] bg-slate-50 focus:bg-white bord
 </header>
 
 <main class="max-w-lg w-full mx-auto px-4 py-5 space-y-4 flex-1">
+  <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+    <a href="index.php" class="hover:text-tm-navy font-medium transition">Daftar aset</a>
+    <?php if ($a): ?>
+      <svg class="w-3.5 h-3.5 text-slate-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+      <a href="detail.php?id=<?= (int)$a['id'] ?>" class="hover:text-tm-navy font-medium tabular-nums transition"><?= e($a['kode_inventaris']) ?></a>
+    <?php endif; ?>
+    <svg class="w-3.5 h-3.5 text-slate-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+    <span class="text-slate-800 font-semibold" aria-current="page">Cek opname</span>
+  </nav>
   <?php if ($flash): ?>
     <div id="flashAlert" role="status" class="flex items-center justify-between gap-2 px-4 py-3 rounded-xl border text-[13px] font-medium shadow-sm <?= $flash['type'] === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' ?>">
       <span><?= e($flash['msg']) ?></span>
@@ -312,7 +327,7 @@ $inputCls = 'w-full mt-1 px-3 py-2.5 text-[13px] bg-slate-50 focus:bg-white bord
         <div class="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100">
           <a href="form_aset.php?id=<?= (int)$a['id'] ?>"
              class="text-center bg-tm-soft hover:bg-[#dfe9f8] text-tm-navy border border-tm-cobalt/20 text-xs font-semibold py-2.5 rounded-lg transition">
-            Edit data lengkap
+            <?= $isAdmin ? 'Edit data lengkap' : 'Edit data umum' ?>
           </a>
           <a href="detail.php?id=<?= (int)$a['id'] ?>"
              class="text-center bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold py-2.5 rounded-lg transition">
@@ -357,7 +372,7 @@ $inputCls = 'w-full mt-1 px-3 py-2.5 text-[13px] bg-slate-50 focus:bg-white bord
         </div>
         <div>
           <label for="petugas" class="font-medium text-slate-600">Petugas</label>
-          <input type="text" name="petugas" id="petugas" value="<?= e($lastPetugas) ?>" required class="<?= $inputCls ?>">
+          <input type="text" name="petugas" id="petugas" value="<?= e($lastPetugas) ?>" required <?= $isAdmin ? '' : 'readonly' ?> class="w-full mt-1 px-3 py-2.5 text-[13px] <?= $isAdmin ? 'bg-slate-50 focus:bg-white' : 'bg-slate-100 text-slate-500 cursor-not-allowed' ?> border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-tm-cobalt/15 focus:border-tm-cobalt transition">
         </div>
       </div>
 
@@ -394,6 +409,7 @@ $inputCls = 'w-full mt-1 px-3 py-2.5 text-[13px] bg-slate-50 focus:bg-white bord
         <textarea name="catatan" id="catatan" rows="2" placeholder="Opsional, misalnya: unit normal, kabel charger lengkap" class="<?= $inputCls ?>"></textarea>
       </div>
 
+      <?php if ($isAdmin): ?>
       <details class="border border-slate-200 rounded-lg p-3 bg-slate-50">
         <summary class="cursor-pointer font-semibold text-slate-700">Ubah juga catatan IT &amp; keputusan master aset</summary>
         <div class="mt-3 space-y-2.5">
@@ -411,6 +427,7 @@ $inputCls = 'w-full mt-1 px-3 py-2.5 text-[13px] bg-slate-50 focus:bg-white bord
           </div>
         </div>
       </details>
+      <?php endif; ?>
 
       <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg text-sm shadow-sm transition">
         Simpan hasil opname

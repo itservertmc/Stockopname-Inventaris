@@ -9,6 +9,7 @@ header('Referrer-Policy: same-origin');
 
 $pdo = db();
 $loggedUser = current_user();
+$isAdmin = is_admin();
 $validEntitas = ['INVE', 'PT', 'CV', 'SN', 'BLM'];
 $validStatusKode = ['BERNOMOR', 'BELUM_BERNOMOR'];
 
@@ -52,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
 
     if ($action === 'delete') {
+        require_role('ADMIN');
         $delId = (int)($_POST['id'] ?? 0);
         if ($delId > 0) {
             $stmt = $pdo->prepare('DELETE FROM aset_inventaris WHERE id = ?');
@@ -68,6 +70,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'create' || $action === 'update') {
         $postId = (int)($_POST['id'] ?? 0);
         $isEdit = ($action === 'update' && $postId > 0);
+
+        if ($action === 'create' || !$isEdit) {
+            require_role('ADMIN');
+        }
+
+        // Staff hanya boleh mengubah field general (lokasi, pemakai, qty lapangan, kondisi)
+        if (!$isAdmin) {
+            $chk = $pdo->prepare('SELECT id, kode_inventaris FROM aset_inventaris WHERE id = ? LIMIT 1');
+            $chk->execute([$postId]);
+            $existing = $chk->fetch();
+            if (!$existing) {
+                flash_set('error', 'Data aset tidak ditemukan.');
+                header('Location: index.php');
+                exit;
+            }
+
+            $lokasiRaw = trim((string)($_POST['lokasi_id'] ?? ''));
+            $lokasiId = (ctype_digit($lokasiRaw) && (int)$lokasiRaw > 0) ? (int)$lokasiRaw : null;
+            if ($lokasiId !== null) {
+                $lk = $pdo->prepare('SELECT id FROM lokasi_cabang WHERE id = ? LIMIT 1');
+                $lk->execute([$lokasiId]);
+                if ($lk->fetchColumn() === false) {
+                    $lokasiId = null;
+                }
+            }
+
+            $pemakai = trim((string)($_POST['pemakai'] ?? '')) ?: null;
+            $qtyLap = max(0, (int)($_POST['qty_lapangan'] ?? 1));
+            $kondisi = trim((string)($_POST['kondisi'] ?? '')) ?: 'NORMAL';
+
+            $upd = $pdo->prepare(
+                'UPDATE aset_inventaris
+                 SET lokasi_id = ?, pemakai = ?, qty_lapangan = ?, kondisi = ?
+                 WHERE id = ?'
+            );
+            $upd->execute([$lokasiId, $pemakai, $qtyLap, $kondisi, $postId]);
+            flash_set('success', 'Data umum aset ' . $existing['kode_inventaris'] . ' berhasil diperbarui.');
+            header('Location: detail.php?id=' . $postId);
+            exit;
+        }
 
         $entitas = (string)($_POST['entitas'] ?? 'INVE');
         if (!in_array($entitas, $validEntitas, true)) {
@@ -227,6 +269,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $subCount = (int)$mRow['jml_subunit'];
         $lastPetugas = (string)($mRow['petugas_terakhir'] ?? '');
     }
+} else {
+    require_role('ADMIN');
 }
 
 // Saran nomor urut berikutnya per entitas (mode Tambah)
@@ -276,13 +320,17 @@ if ($asset['harga'] !== null && $asset['harga'] !== '') {
         : (string)$asset['harga'];
 }
 $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-tm-cobalt/15 focus:border-tm-cobalt transition';
+$detailDisabled = $isAdmin ? '' : 'disabled';
+$detailInputCls = $isAdmin
+    ? $inputCls
+    : 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-100 text-slate-500 border border-slate-200 rounded-lg cursor-not-allowed';
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title><?= $isEdit ? 'Edit ' . e($asset['kode_inventaris']) : 'Tambah aset' ?> — <?= e($company) ?></title>
+  <title><?= $isEdit ? ($isAdmin ? 'Edit ' : 'Edit umum ') . e($asset['kode_inventaris']) : 'Tambah aset' ?> — <?= e($company) ?></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -320,24 +368,28 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
 
 <header class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
   <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-    <a href="index.php" class="flex items-center gap-3 min-w-0">
-      <img src="assets/tm_logo.png" alt="<?= e($company) ?>" data-company="<?= e($company) ?>" class="h-8 w-auto object-contain shrink-0"
-           onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'text-sm font-extrabold text-tm-navy tracking-tight whitespace-nowrap',textContent:this.dataset.company}))">
-      <div class="hidden sm:block h-7 w-px bg-slate-200 shrink-0"></div>
-      <div class="hidden sm:block min-w-0">
-        <h1 class="font-bold text-[14px] text-slate-900 leading-tight truncate">
-          <?= $isEdit ? 'Edit aset ' . e($asset['kode_inventaris']) : 'Tambah aset baru' ?>
-        </h1>
-        <p class="text-[11.5px] text-slate-500 leading-tight truncate"><?= e($stiker['subjudul']) ?></p>
-      </div>
-    </a>
+    <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <a href="<?= e($backUrl) ?>" title="<?= $isEdit ? 'Kembali ke detail aset' : 'Kembali ke daftar aset' ?>"
+         aria-label="<?= $isEdit ? 'Kembali ke detail aset' : 'Kembali ke daftar aset' ?>"
+         class="group inline-flex items-center justify-center sm:justify-start gap-1.5 h-9 w-9 sm:w-auto sm:px-3 rounded-lg bg-slate-50 hover:bg-tm-soft text-slate-600 hover:text-tm-navy border border-slate-200 hover:border-tm-cobalt/30 text-xs font-semibold transition shrink-0">
+        <svg class="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        <span class="hidden sm:inline">Kembali</span>
+      </a>
+      <div class="h-6 w-px bg-slate-200 shrink-0"></div>
+      <a href="index.php" class="flex items-center gap-2.5 min-w-0" title="Ke daftar aset">
+        <img src="assets/tm_logo.png" alt="<?= e($company) ?>" data-company="<?= e($company) ?>" class="h-7 sm:h-8 w-auto object-contain shrink-0"
+             onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'text-sm font-extrabold text-tm-navy tracking-tight whitespace-nowrap',textContent:this.dataset.company}))">
+        <div class="hidden md:block h-6 w-px bg-slate-200 shrink-0"></div>
+        <div class="hidden md:block min-w-0">
+          <h1 class="font-bold text-[14px] text-slate-900 leading-tight truncate">
+            <?= $isEdit ? ($isAdmin ? 'Edit aset ' : 'Edit umum ') . e($asset['kode_inventaris']) : 'Tambah aset baru' ?>
+          </h1>
+          <p class="text-[11.5px] text-slate-500 leading-tight truncate"><?= e($stiker['subjudul']) ?></p>
+        </div>
+      </a>
+    </div>
 
     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-      <a href="<?= e($backUrl) ?>"
-         class="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-xs font-medium transition">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-        <span class="hidden sm:inline"><?= $isEdit ? 'Detail aset' : 'Daftar aset' ?></span>
-      </a>
       <?php if ($isEdit): ?>
         <a href="cetak_stiker.php?ids=<?= (int)$asset['id'] ?>" target="_blank"
            class="inline-flex items-center h-9 px-3 rounded-lg bg-tm-soft hover:bg-[#dfe9f8] text-tm-navy border border-tm-cobalt/25 text-xs font-semibold transition">
@@ -348,7 +400,7 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
         <div class="flex items-center gap-2 pl-1.5 border-l border-slate-200">
           <div class="hidden md:block text-right leading-tight">
             <div class="text-xs font-semibold text-slate-800"><?= e($loggedUser['nama_lengkap'] ?? $loggedUser['username']) ?></div>
-            <div class="text-[11px] text-slate-400"><?= e(ucfirst(strtolower((string)($loggedUser['role'] ?? 'petugas')))) ?></div>
+            <div class="text-[11px] text-slate-400"><?= e(role_label((string)($loggedUser['role'] ?? 'PETUGAS'))) ?></div>
           </div>
           <form method="post" action="logout.php" class="inline">
             <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
@@ -363,6 +415,18 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
 </header>
 
 <main class="max-w-4xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-4 flex-1">
+  <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+    <a href="index.php" class="hover:text-tm-navy font-medium transition">Daftar aset</a>
+    <?php if ($isEdit): ?>
+      <svg class="w-3.5 h-3.5 text-slate-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+      <a href="detail.php?id=<?= (int)$asset['id'] ?>" class="hover:text-tm-navy font-medium tabular-nums transition"><?= e($asset['kode_inventaris']) ?></a>
+      <svg class="w-3.5 h-3.5 text-slate-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+      <span class="text-slate-800 font-semibold" aria-current="page"><?= $isAdmin ? 'Edit aset' : 'Edit data umum' ?></span>
+    <?php else: ?>
+      <svg class="w-3.5 h-3.5 text-slate-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+      <span class="text-slate-800 font-semibold" aria-current="page">Tambah aset</span>
+    <?php endif; ?>
+  </nav>
   <?php if ($errorMsg !== ''): ?>
     <div role="alert" class="flex items-center gap-2.5 px-4 py-3 rounded-xl border text-[13px] shadow-sm bg-rose-50 border-rose-200 text-rose-800">
       <svg class="w-4 h-4 shrink-0 text-rose-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
@@ -396,6 +460,13 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
     </section>
   <?php endif; ?>
 
+  <?php if ($isEdit && !$isAdmin): ?>
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl border border-tm-cobalt/20 bg-tm-soft text-tm-navy text-xs">
+      <span><strong>Mode Staff:</strong> Anda hanya dapat mengubah data umum (lokasi, pemakai, qty lapangan, dan kondisi). Field rinci terkunci.</span>
+      <a href="opname.php?kode=<?= rawurlencode((string)$asset['kode_inventaris']) ?>" class="font-semibold underline underline-offset-2 whitespace-nowrap">Update status cek</a>
+    </div>
+  <?php endif; ?>
+
   <form method="post" action="form_aset.php<?= $isEdit ? '?id=' . (int)$asset['id'] : '' ?>" id="assetForm" class="space-y-4">
     <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
     <input type="hidden" name="action" value="<?= $isEdit ? 'update' : 'create' ?>">
@@ -403,14 +474,17 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
 
     <!-- Bagian 1: Identitas & Penomoran -->
     <section class="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-sheet space-y-4 text-xs">
-      <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-        <span class="w-6 h-6 rounded-md bg-tm-soft text-tm-navy font-bold flex items-center justify-center text-[11px]">1</span>
-        <h2 class="text-[13.5px] font-bold text-slate-900">Identitas &amp; penomoran</h2>
+      <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-6 h-6 rounded-md bg-tm-soft text-tm-navy font-bold flex items-center justify-center text-[11px]">1</span>
+          <h2 class="text-[13.5px] font-bold text-slate-900">Identitas &amp; penomoran</h2>
+        </div>
+        <?php if (!$isAdmin): ?><span class="text-[11px] font-medium text-slate-400">Hanya Admin</span><?php endif; ?>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5">
         <div class="md:col-span-3">
           <label for="entitas" class="font-medium text-slate-600">Entitas</label>
-          <select name="entitas" id="entitas" class="<?= $inputCls ?>">
+          <select name="entitas" id="entitas" <?= $detailDisabled ?> class="<?= $detailInputCls ?>">
             <?php foreach (['INVE' => 'INVE (Umum)', 'PT' => 'PT (INVE PT)', 'CV' => 'CV (INVE CV)', 'SN' => 'SN (INVE SN)', 'BLM' => 'BLM (Belum Nomor)'] as $k => $label): ?>
               <option value="<?= $k ?>" <?= $asset['entitas'] === $k ? 'selected' : '' ?>><?= e($label) ?></option>
             <?php endforeach; ?>
@@ -418,7 +492,7 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
         </div>
         <div class="md:col-span-3">
           <label for="status_kode" class="font-medium text-slate-600">Status Kode</label>
-          <select name="status_kode" id="status_kode" class="<?= $inputCls ?>">
+          <select name="status_kode" id="status_kode" <?= $detailDisabled ?> class="<?= $detailInputCls ?>">
             <option value="BERNOMOR" <?= $asset['status_kode'] === 'BERNOMOR' ? 'selected' : '' ?>>Bernomor</option>
             <option value="BELUM_BERNOMOR" <?= $asset['status_kode'] === 'BELUM_BERNOMOR' ? 'selected' : '' ?>>Belum Bernomor</option>
           </select>
@@ -430,10 +504,10 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
               <button type="button" id="btnSuggestKode" class="text-[11px] font-semibold text-tm-cobalt hover:underline">Isi saran</button>
             <?php endif; ?>
           </div>
-          <input type="text" name="kode_inventaris" id="kode_inventaris" required maxlength="40"
+          <input type="text" name="kode_inventaris" id="kode_inventaris" required maxlength="40" <?= $detailDisabled ?>
                  value="<?= e($asset['kode_inventaris']) ?>"
                  placeholder="<?= e($nextCodes[$asset['entitas']] ?? 'INVE-001') ?>"
-                 class="<?= $inputCls ?> font-semibold text-slate-900">
+                 class="<?= $detailInputCls ?> font-semibold <?= $isAdmin ? 'text-slate-900' : '' ?>">
           <?php if (!$isEdit): ?>
             <p class="text-[10.5px] text-slate-400 mt-1">Urut berikutnya: <span id="suggestLabel" class="font-semibold text-slate-600"><?= e($nextCodes[$asset['entitas']] ?? '-') ?></span></p>
           <?php endif; ?>
@@ -441,33 +515,38 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
         <div class="md:col-span-3">
           <div class="flex items-center justify-between">
             <label for="kode_program" class="font-medium text-slate-600">Kode program</label>
-            <button type="button" id="btnSyncProg" class="text-[11px] font-semibold text-tm-cobalt hover:underline">Samakan</button>
+            <?php if ($isAdmin): ?>
+              <button type="button" id="btnSyncProg" class="text-[11px] font-semibold text-tm-cobalt hover:underline">Samakan</button>
+            <?php endif; ?>
           </div>
-          <input type="text" name="kode_program" id="kode_program" maxlength="40"
+          <input type="text" name="kode_program" id="kode_program" maxlength="40" <?= $detailDisabled ?>
                  value="<?= e($asset['kode_program']) ?>"
                  placeholder="Opsional (cth: INVE-073)"
-                 class="<?= $inputCls ?>">
+                 class="<?= $detailInputCls ?>">
         </div>
       </div>
     </section>
 
     <!-- Bagian 2: Detail Perangkat & Spesifikasi -->
     <section class="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-sheet space-y-4 text-xs">
-      <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-        <span class="w-6 h-6 rounded-md bg-tm-soft text-tm-navy font-bold flex items-center justify-center text-[11px]">2</span>
-        <h2 class="text-[13.5px] font-bold text-slate-900">Detail perangkat &amp; spesifikasi</h2>
+      <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-6 h-6 rounded-md bg-tm-soft text-tm-navy font-bold flex items-center justify-center text-[11px]">2</span>
+          <h2 class="text-[13.5px] font-bold text-slate-900">Detail perangkat &amp; spesifikasi</h2>
+        </div>
+        <?php if (!$isAdmin): ?><span class="text-[11px] font-medium text-slate-400">Hanya Admin</span><?php endif; ?>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5">
         <div class="md:col-span-4">
           <label for="nama_aset" class="font-medium text-slate-600">Nama Aset <span class="text-rose-500">*</span></label>
-          <input type="text" name="nama_aset" id="nama_aset" list="dl_nama_aset" required maxlength="120"
+          <input type="text" name="nama_aset" id="nama_aset" list="dl_nama_aset" required maxlength="120" <?= $detailDisabled ?>
                  value="<?= e($asset['nama_aset']) ?>"
                  placeholder="LAPTOP, PRINTER, ACCESS POINT, dll."
-                 class="<?= $inputCls ?>">
+                 class="<?= $detailInputCls ?>">
         </div>
         <div class="md:col-span-3">
           <label for="kategori_id" class="font-medium text-slate-600">Kategori</label>
-          <select name="kategori_id" id="kategori_id" class="<?= $inputCls ?>">
+          <select name="kategori_id" id="kategori_id" <?= $detailDisabled ?> class="<?= $detailInputCls ?>">
             <option value="">-- Pilih Kategori --</option>
             <?php foreach ($kategoriList as $kat): ?>
               <option value="<?= (int)$kat['id'] ?>" <?= (string)$asset['kategori_id'] === (string)$kat['id'] ? 'selected' : '' ?>><?= e($kat['nama_kategori']) ?></option>
@@ -476,44 +555,44 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
         </div>
         <div class="md:col-span-3">
           <label for="merk" class="font-medium text-slate-600">Merk</label>
-          <input type="text" name="merk" id="merk" list="dl_merk" maxlength="80"
+          <input type="text" name="merk" id="merk" list="dl_merk" maxlength="80" <?= $detailDisabled ?>
                  value="<?= e($asset['merk']) ?>"
                  placeholder="LENOVO, HP, DELL, EPSON"
-                 class="<?= $inputCls ?>">
+                 class="<?= $detailInputCls ?>">
         </div>
         <div class="md:col-span-2">
           <label for="tanggal_beli" class="font-medium text-slate-600">Tanggal Beli</label>
-          <input type="date" name="tanggal_beli" id="tanggal_beli"
+          <input type="date" name="tanggal_beli" id="tanggal_beli" <?= $detailDisabled ?>
                  value="<?= e($asset['tanggal_beli']) ?>"
-                 class="<?= $inputCls ?>">
+                 class="<?= $detailInputCls ?>">
         </div>
         <div class="md:col-span-4">
           <label for="tipe" class="font-medium text-slate-600">Tipe / Model / Seri</label>
-          <input type="text" name="tipe" id="tipe" maxlength="120"
+          <input type="text" name="tipe" id="tipe" maxlength="120" <?= $detailDisabled ?>
                  value="<?= e($asset['tipe']) ?>"
                  placeholder="Contoh: V14, L120, RG-AP710"
-                 class="<?= $inputCls ?>">
+                 class="<?= $detailInputCls ?>">
         </div>
         <div class="md:col-span-3">
           <label for="processor" class="font-medium text-slate-600">Processor</label>
-          <input type="text" name="processor" id="processor" maxlength="100"
+          <input type="text" name="processor" id="processor" maxlength="100" <?= $detailDisabled ?>
                  value="<?= e($asset['processor']) ?>"
                  placeholder="Intel Core i5 Gen 11"
-                 class="<?= $inputCls ?>">
+                 class="<?= $detailInputCls ?>">
         </div>
         <div class="md:col-span-2">
           <label for="ram" class="font-medium text-slate-600">RAM</label>
-          <input type="text" name="ram" id="ram" maxlength="40"
+          <input type="text" name="ram" id="ram" maxlength="40" <?= $detailDisabled ?>
                  value="<?= e($asset['ram']) ?>"
                  placeholder="8 GB"
-                 class="<?= $inputCls ?>">
+                 class="<?= $detailInputCls ?>">
         </div>
         <div class="md:col-span-3">
           <label for="storage" class="font-medium text-slate-600">Storage (HDD/SSD)</label>
-          <input type="text" name="storage" id="storage" maxlength="80"
+          <input type="text" name="storage" id="storage" maxlength="80" <?= $detailDisabled ?>
                  value="<?= e($asset['storage']) ?>"
                  placeholder="SSD 512 GB"
-                 class="<?= $inputCls ?>">
+                 class="<?= $detailInputCls ?>">
         </div>
       </div>
     </section>
@@ -550,10 +629,10 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
                  class="<?= $inputCls ?> tabular-nums">
         </div>
         <div class="md:col-span-3">
-          <label for="qty_catatan" class="font-medium text-slate-600">Qty Catatan</label>
-          <input type="number" min="0" name="qty_catatan" id="qty_catatan"
+          <label for="qty_catatan" class="font-medium text-slate-600">Qty Catatan <?= $isAdmin ? '' : '<span class="text-[10px] text-slate-400">(Admin)</span>' ?></label>
+          <input type="number" min="0" name="qty_catatan" id="qty_catatan" <?= $detailDisabled ?>
                  value="<?= (int)$asset['qty_catatan'] ?>"
-                 class="<?= $inputCls ?> tabular-nums">
+                 class="<?= $detailInputCls ?> tabular-nums">
         </div>
         <div class="md:col-span-2">
           <span class="font-medium text-slate-600 block">Selisih (L−C)</span>
@@ -562,11 +641,11 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
           </div>
         </div>
         <div class="md:col-span-4">
-          <label for="harga" class="font-medium text-slate-600">Harga Beli (Rp)</label>
-          <input type="number" min="0" step="any" name="harga" id="harga"
+          <label for="harga" class="font-medium text-slate-600">Harga Beli (Rp) <?= $isAdmin ? '' : '<span class="text-[10px] text-slate-400">(Admin)</span>' ?></label>
+          <input type="number" min="0" step="any" name="harga" id="harga" <?= $detailDisabled ?>
                  value="<?= e($hargaInput) ?>"
                  placeholder="Kosongkan jika tidak diketahui"
-                 class="<?= $inputCls ?> tabular-nums">
+                 class="<?= $detailInputCls ?> tabular-nums">
           <p id="hargaPreview" class="text-[10.5px] text-slate-400 mt-1 tabular-nums"><?= e(rupiah($hargaInput)) ?></p>
         </div>
       </div>
@@ -586,16 +665,16 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
                  class="<?= $inputCls ?>">
         </div>
         <div>
-          <label for="catatan_it" class="font-medium text-slate-600">Catatan IT</label>
-          <textarea name="catatan_it" id="catatan_it" rows="2"
+          <label for="catatan_it" class="font-medium text-slate-600">Catatan IT <?= $isAdmin ? '' : '<span class="text-[10px] text-slate-400">(Admin)</span>' ?></label>
+          <textarea name="catatan_it" id="catatan_it" rows="2" <?= $detailDisabled ?>
                     placeholder="Contoh: Baterai menunggu pergantian, BA pemindahan sudah ada"
-                    class="<?= $inputCls ?>"><?= e($asset['catatan_it']) ?></textarea>
+                    class="<?= $detailInputCls ?>"><?= e($asset['catatan_it']) ?></textarea>
         </div>
         <div>
-          <label for="keputusan" class="font-medium text-slate-600">Keputusan / tindak lanjut</label>
-          <textarea name="keputusan" id="keputusan" rows="2"
+          <label for="keputusan" class="font-medium text-slate-600">Keputusan / tindak lanjut <?= $isAdmin ? '' : '<span class="text-[10px] text-slate-400">(Admin)</span>' ?></label>
+          <textarea name="keputusan" id="keputusan" rows="2" <?= $detailDisabled ?>
                     placeholder="Contoh: DIGANTI BATERAI, AKAN DIPROSES SERVICE"
-                    class="<?= $inputCls ?>"><?= e($asset['keputusan']) ?></textarea>
+                    class="<?= $detailInputCls ?>"><?= e($asset['keputusan']) ?></textarea>
         </div>
       </div>
     </section>
@@ -603,7 +682,7 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
     <!-- Bar Aksi Bawah -->
     <div class="bg-white border border-slate-200/90 rounded-2xl px-5 py-3.5 shadow-sheet flex flex-wrap items-center justify-between gap-2">
       <div>
-        <?php if ($isEdit): ?>
+        <?php if ($isEdit && $isAdmin): ?>
           <button type="submit" form="deleteAssetForm"
                   class="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200/70 rounded-lg transition">
             Hapus aset
@@ -619,7 +698,7 @@ $inputCls = 'w-full mt-1 px-3 py-2 text-[12.5px] bg-slate-50 focus:bg-white bord
     </div>
   </form>
 
-  <?php if ($isEdit): ?>
+  <?php if ($isEdit && $isAdmin): ?>
     <form method="post" action="form_aset.php" id="deleteAssetForm" class="hidden"
           data-kode="<?= e($asset['kode_inventaris']) ?>"
           onsubmit="return confirm('Hapus aset ' + this.dataset.kode + ' beserta seluruh sub-unit dan riwayat opname?')">

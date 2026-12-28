@@ -297,6 +297,7 @@ function safe_redirect_path(?string $target, string $default = 'index.php'): str
         'cetak_stiker.php',
         'export_csv.php',
         'import_csv.php',
+        'kelola_user.php',
     ];
     if (!in_array($path, $allowedPages, true)) {
         return $default;
@@ -388,6 +389,17 @@ function require_role(string ...$roles): void
         http_response_code(403);
         exit('Akses ditolak. Anda tidak memiliki izin untuk aksi ini. <a href="index.php">Kembali</a>');
     }
+}
+
+function is_admin(): bool
+{
+    $u = current_user();
+    return $u !== null && strtoupper((string)($u['role'] ?? '')) === 'ADMIN';
+}
+
+function role_label(string $role): string
+{
+    return strtoupper($role) === 'ADMIN' ? 'Admin' : 'Staff';
 }
 
 function rupiah($num): string

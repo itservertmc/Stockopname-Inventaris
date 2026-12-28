@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/config.php';
-require_login();
+require_role('ADMIN');
 
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
@@ -418,22 +418,26 @@ $flash = flash_get();
 
 <header class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
   <div class="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-    <a href="index.php" class="flex items-center gap-3 min-w-0">
-      <img src="assets/tm_logo.png" alt="<?= e($company) ?>" data-company="<?= e($company) ?>" class="h-8 w-auto object-contain shrink-0"
-           onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'text-sm font-extrabold text-tm-navy tracking-tight whitespace-nowrap',textContent:this.dataset.company}))">
-      <div class="hidden sm:block h-7 w-px bg-slate-200 shrink-0"></div>
-      <div class="hidden sm:block min-w-0">
-        <h1 class="font-bold text-[14px] text-slate-900 leading-tight truncate">Import data CSV</h1>
-        <p class="text-[11.5px] text-slate-500 leading-tight truncate"><?= e($stiker['subjudul']) ?></p>
-      </div>
-    </a>
-    <div class="flex items-center gap-2 shrink-0">
-      <a href="index.php" class="inline-flex items-center gap-1.5 h-9 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-xs font-medium px-3 rounded-lg transition">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-        Kembali
+    <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <a href="index.php" title="Kembali ke daftar aset" aria-label="Kembali ke daftar aset"
+         class="group inline-flex items-center justify-center sm:justify-start gap-1.5 h-9 w-9 sm:w-auto sm:px-3 rounded-lg bg-slate-50 hover:bg-tm-soft text-slate-600 hover:text-tm-navy border border-slate-200 hover:border-tm-cobalt/30 text-xs font-semibold transition shrink-0">
+        <svg class="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        <span class="hidden sm:inline">Kembali</span>
       </a>
+      <div class="h-6 w-px bg-slate-200 shrink-0"></div>
+      <a href="index.php" class="flex items-center gap-2.5 min-w-0" title="Ke daftar aset">
+        <img src="assets/tm_logo.png" alt="<?= e($company) ?>" data-company="<?= e($company) ?>" class="h-7 sm:h-8 w-auto object-contain shrink-0"
+             onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'text-sm font-extrabold text-tm-navy tracking-tight whitespace-nowrap',textContent:this.dataset.company}))">
+        <div class="hidden md:block h-6 w-px bg-slate-200 shrink-0"></div>
+        <div class="hidden md:block min-w-0">
+          <h1 class="font-bold text-[14px] text-slate-900 leading-tight truncate">Import data CSV</h1>
+          <p class="text-[11.5px] text-slate-500 leading-tight truncate"><?= e($stiker['subjudul']) ?></p>
+        </div>
+      </a>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
       <?php if ($loggedUser): ?>
-        <form method="post" action="logout.php" class="inline pl-1.5 border-l border-slate-200">
+        <form method="post" action="logout.php" class="inline">
           <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
           <button type="submit" title="Keluar" aria-label="Keluar" class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H9m4 4v1a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h5a2 2 0 012 2v1"/></svg>
@@ -445,6 +449,11 @@ $flash = flash_get();
 </header>
 
 <main class="max-w-3xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-4 flex-1">
+  <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+    <a href="index.php" class="hover:text-tm-navy font-medium transition">Daftar aset</a>
+    <svg class="w-3.5 h-3.5 text-slate-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+    <span class="text-slate-800 font-semibold" aria-current="page">Import CSV</span>
+  </nav>
   <?php if ($flash): ?>
     <div role="status" class="px-4 py-3 rounded-xl border text-[13px] font-medium shadow-sm <?= $flash['type'] === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' ?>">
       <?= e($flash['msg']) ?>
