@@ -195,7 +195,7 @@ $sql = 'SELECT a.*,
         LEFT JOIN kategori_aset k ON k.id = a.kategori_id
         LEFT JOIN lokasi_cabang l ON l.id = a.lokasi_id'
         . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
-        . ' ORDER BY FIELD(a.entitas, "INVE", "PT", "CV", "SN", "BLM"), a.kode_inventaris ASC';
+        . ' ORDER BY ' . entitas_order_sql('a') . ', a.kode_inventaris ASC';
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
@@ -203,11 +203,11 @@ $assets = $stmt->fetchAll();
 
 $kpi = $pdo->query("SELECT
     COUNT(*) AS total,
-    COALESCE(SUM(status_kode = 'BERNOMOR'), 0) AS bernomor,
-    COALESCE(SUM(status_kode = 'BELUM_BERNOMOR'), 0) AS belum_nomor,
-    COALESCE(SUM(status_opname = 'SESUAI'), 0) AS sesuai,
-    COALESCE(SUM(status_opname = 'BELUM_DICEK'), 0) AS belum_cek,
-    COALESCE(SUM(status_opname IN ('PERLU_PERBAIKAN', 'HILANG', 'DIHAPUSKAN')), 0) AS tindak_lanjut
+    COALESCE(SUM(CASE WHEN status_kode = 'BERNOMOR' THEN 1 ELSE 0 END), 0) AS bernomor,
+    COALESCE(SUM(CASE WHEN status_kode = 'BELUM_BERNOMOR' THEN 1 ELSE 0 END), 0) AS belum_nomor,
+    COALESCE(SUM(CASE WHEN status_opname = 'SESUAI' THEN 1 ELSE 0 END), 0) AS sesuai,
+    COALESCE(SUM(CASE WHEN status_opname = 'BELUM_DICEK' THEN 1 ELSE 0 END), 0) AS belum_cek,
+    COALESCE(SUM(CASE WHEN status_opname IN ('PERLU_PERBAIKAN', 'HILANG', 'DIHAPUSKAN') THEN 1 ELSE 0 END), 0) AS tindak_lanjut
     FROM aset_inventaris")->fetch() ?: [];
 
 $totalAset = (int)($kpi['total'] ?? 0);
