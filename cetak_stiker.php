@@ -124,7 +124,7 @@ $sql = 'SELECT a.*, k.nama_kategori, l.kode_lokasi, l.nama_lokasi
         LEFT JOIN kategori_aset k ON k.id = a.kategori_id
         LEFT JOIN lokasi_cabang l ON l.id = a.lokasi_id'
         . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
-        . ' ORDER BY FIELD(a.entitas, "INVE", "PT", "CV", "SN", "BLM"), a.kode_inventaris ASC';
+        . ' ORDER BY ' . entitas_order_sql('a') . ', a.kode_inventaris ASC';
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);

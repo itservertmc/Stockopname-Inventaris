@@ -1,0 +1,9 @@
+*.sql
+.env
+.env.*
+config.local.php
+config.local.example.php
+setup_admin.php
+.htaccess
+.git
+.vercel

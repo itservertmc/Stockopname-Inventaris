@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $hashToVerify = $user ? (string)$user['password_hash'] : $dummyHash;
             $passwordOk = (strlen($password) <= 255) && password_verify($password, $hashToVerify);
 
-            if ($user && (int)$user['is_active'] === 1 && $passwordOk) {
+            if ($user && is_db_true($user['is_active']) && $passwordOk) {
                 // Upgrade hash otomatis jika standar PHP berubah di masa depan
                 if (password_needs_rehash((string)$user['password_hash'], PASSWORD_DEFAULT)) {
                     $newHash = password_hash($password, PASSWORD_DEFAULT);

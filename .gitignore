@@ -1,6 +1,9 @@
 config.local.php
 database.sql
 setup_admin.php
+.env
+.env.*
+.vercel
 *.log
 .DS_Store
 Thumbs.db

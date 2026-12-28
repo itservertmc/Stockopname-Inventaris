@@ -192,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     exit;
                 }
             } catch (PDOException $ex) {
-                if ((int)($ex->errorInfo[1] ?? 0) === 1062) {
+                if ((int)($ex->errorInfo[1] ?? 0) === 1062 || (string)($ex->errorInfo[0] ?? '') === '23505') {
                     $errorMsg = 'Kode Inventaris "' . $kodeInventaris . '" sudah terdaftar. Gunakan kode lain.';
                 } else {
                     $errorMsg = 'Gagal menyimpan data: ' . $ex->getMessage();
