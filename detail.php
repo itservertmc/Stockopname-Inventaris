@@ -9,6 +9,7 @@ header('Referrer-Policy: same-origin');
 
 $pdo = db();
 $loggedUser = current_user();
+$isAdmin = is_admin();
 $defaultPetugas = (string)($loggedUser['nama_lengkap'] ?? ($_SESSION['last_petugas'] ?? 'IT Staff'));
 $bulanIndo = ['', 'JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
 $defaultPeriode = $bulanIndo[(int)date('n')] . ' ' . date('Y');
@@ -19,6 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
 
     if ($action === 'delete') {
+        require_role('ADMIN');
         $delId = (int)($_POST['id'] ?? 0);
         if ($delId > 0) {
             $stmt = $pdo->prepare('DELETE FROM aset_inventaris WHERE id = ?');
@@ -33,6 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'add_subunit') {
+        require_role('ADMIN');
         $asetId = (int)($_POST['aset_id'] ?? 0);
         $namaItem = trim((string)($_POST['nama_item'] ?? '')) ?: null;
         $merk = trim((string)($_POST['merk'] ?? '')) ?: null;
@@ -65,6 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'del_subunit') {
+        require_role('ADMIN');
         $asetId = (int)($_POST['aset_id'] ?? 0);
         $subId = (int)($_POST['subunit_id'] ?? 0);
         if ($asetId > 0 && $subId > 0) {
@@ -82,7 +86,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'opname') {
         $asetId = (int)($_POST['aset_id'] ?? 0);
         $periode = trim((string)($_POST['periode'] ?? '')) ?: $defaultPeriode;
-        $petugas = trim((string)($_POST['petugas'] ?? '')) ?: $defaultPetugas;
+        $petugas = $isAdmin
+            ? (trim((string)($_POST['petugas'] ?? '')) ?: $defaultPetugas)
+            : (string)($loggedUser['nama_lengkap'] ?? $loggedUser['username'] ?? $defaultPetugas);
         $_SESSION['last_petugas'] = $petugas;
 
         $statusHasil = (string)($_POST['status_hasil'] ?? 'SESUAI');
@@ -273,21 +279,25 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
 
 <header class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
   <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-    <a href="index.php" class="flex items-center gap-3 min-w-0">
-      <img src="assets/tm_logo.png" alt="<?= e($company) ?>" data-company="<?= e($company) ?>" class="h-8 w-auto object-contain shrink-0"
-           onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'text-sm font-extrabold text-tm-navy tracking-tight whitespace-nowrap',textContent:this.dataset.company}))">
-      <div class="hidden sm:block h-7 w-px bg-slate-200 shrink-0"></div>
-      <div class="hidden sm:block min-w-0">
-        <h1 class="font-bold text-[14px] text-slate-900 leading-tight truncate tabular-nums"><?= e($a['kode_inventaris']) ?></h1>
-        <p class="text-[11.5px] text-slate-500 leading-tight truncate"><?= e($a['nama_aset']) ?><?= $a['merk'] ? ', ' . e($a['merk']) : '' ?></p>
-      </div>
-    </a>
+    <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <a href="index.php" title="Kembali ke daftar aset" aria-label="Kembali ke daftar aset"
+         class="group inline-flex items-center justify-center sm:justify-start gap-1.5 h-9 w-9 sm:w-auto sm:px-3 rounded-lg bg-slate-50 hover:bg-tm-soft text-slate-600 hover:text-tm-navy border border-slate-200 hover:border-tm-cobalt/30 text-xs font-semibold transition shrink-0">
+        <svg class="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        <span class="hidden sm:inline">Kembali</span>
+      </a>
+      <div class="h-6 w-px bg-slate-200 shrink-0"></div>
+      <a href="index.php" class="flex items-center gap-2.5 min-w-0" title="Ke daftar aset">
+        <img src="assets/tm_logo.png" alt="<?= e($company) ?>" data-company="<?= e($company) ?>" class="h-7 sm:h-8 w-auto object-contain shrink-0"
+             onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'text-sm font-extrabold text-tm-navy tracking-tight whitespace-nowrap',textContent:this.dataset.company}))">
+        <div class="hidden md:block h-6 w-px bg-slate-200 shrink-0"></div>
+        <div class="hidden md:block min-w-0">
+          <h1 class="font-bold text-[14px] text-slate-900 leading-tight truncate tabular-nums"><?= e($a['kode_inventaris']) ?></h1>
+          <p class="text-[11.5px] text-slate-500 leading-tight truncate"><?= e($a['nama_aset']) ?><?= $a['merk'] ? ', ' . e($a['merk']) : '' ?></p>
+        </div>
+      </a>
+    </div>
 
     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-      <a href="index.php" class="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-xs font-medium transition">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-        <span class="hidden sm:inline">Daftar</span>
-      </a>
       <button type="button" onclick="openOpnameModal()"
               class="inline-flex items-center h-9 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200/80 hover:border-emerald-600 text-xs font-semibold transition">
         <span class="hidden sm:inline">Catat opname</span>
@@ -295,7 +305,7 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
       </button>
       <a href="form_aset.php?id=<?= (int)$a['id'] ?>"
          class="inline-flex items-center h-9 px-3 sm:px-3.5 rounded-lg bg-tm-cobalt hover:bg-tm-cobalt-hover text-white text-xs font-semibold shadow-sm transition">
-        Edit
+        <?= $isAdmin ? 'Edit' : 'Edit umum' ?>
       </a>
       <a href="cetak_stiker.php?ids=<?= (int)$a['id'] ?>&amp;mode=<?= e($qrMode) ?>" target="_blank"
          class="inline-flex items-center h-9 px-2.5 sm:px-3 rounded-lg bg-tm-soft hover:bg-[#dfe9f8] text-tm-navy border border-tm-cobalt/25 text-xs font-semibold transition">
@@ -314,6 +324,11 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
 </header>
 
 <main class="max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5 flex-1">
+  <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+    <a href="index.php" class="hover:text-tm-navy font-medium transition">Daftar aset</a>
+    <svg class="w-3.5 h-3.5 text-slate-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+    <span class="text-slate-800 font-semibold tabular-nums" aria-current="page"><?= e($a['kode_inventaris']) ?></span>
+  </nav>
   <?php if ($flash): ?>
     <div id="flashAlert" role="status" class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-[13px] shadow-sm <?= $flash['type'] === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' ?>">
       <span class="font-medium"><?= e($flash['msg']) ?></span>
@@ -340,6 +355,7 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
           <span class="w-1.5 h-1.5 rounded-full <?= status_dot_class((string)$a['status_opname']) ?>"></span>
           <?= e(status_label((string)$a['status_opname'])) ?>
         </span>
+        <?php if ($isAdmin): ?>
         <form method="post" action="detail.php" data-kode="<?= e($a['kode_inventaris']) ?>" onsubmit="return confirm('Hapus aset ' + this.dataset.kode + ' beserta seluruh sub-unit dan riwayat opname?')">
           <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
           <input type="hidden" name="action" value="delete">
@@ -348,6 +364,7 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
             Hapus
           </button>
         </form>
+        <?php endif; ?>
       </div>
     </div>
 
@@ -467,7 +484,9 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
               <th class="px-3 py-2.5 text-[11.5px] font-semibold">Lokasi</th>
               <th class="px-3 py-2.5 text-[11.5px] font-semibold">Titik / pemakai</th>
               <th class="px-3 py-2.5 text-[11.5px] font-semibold text-center w-14">Qty</th>
+              <?php if ($isAdmin): ?>
               <th class="px-5 py-2.5 text-[11.5px] font-semibold w-20 text-right">Aksi</th>
+              <?php endif; ?>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -480,6 +499,7 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
                 <td class="px-3 py-3"><?= e($s['lokasi_kode'] ?: '-') ?></td>
                 <td class="px-3 py-3 font-semibold text-slate-800"><?= e($s['lokasi_pemakai'] ?: '-') ?></td>
                 <td class="px-3 py-3 text-center font-semibold tabular-nums"><?= (int)$s['qty'] ?></td>
+                <?php if ($isAdmin): ?>
                 <td class="px-5 py-3 text-right">
                   <form method="post" action="detail.php" onsubmit="return confirm('Hapus titik ini?')">
                     <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
@@ -489,6 +509,7 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
                     <button type="submit" class="text-[11.5px] font-semibold text-rose-600 hover:underline">Hapus</button>
                   </form>
                 </td>
+                <?php endif; ?>
               </tr>
             <?php endforeach; ?>
           </tbody>
@@ -498,6 +519,7 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
       <p class="px-5 py-5 text-xs text-slate-400">Belum ada sub-unit terkelompok.</p>
     <?php endif; ?>
 
+    <?php if ($isAdmin): ?>
     <form method="post" action="detail.php" class="p-4 bg-slate-50 border-t border-slate-200/70 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2 text-xs">
       <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
       <input type="hidden" name="action" value="add_subunit">
@@ -510,6 +532,7 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
       <input type="number" min="1" name="qty" value="1" class="md:col-span-1 h-9 bg-white border border-slate-200 rounded-lg px-2.5 tabular-nums focus:ring-2 focus:ring-tm-cobalt/15 focus:border-tm-cobalt">
       <button type="submit" class="md:col-span-1 h-9 bg-tm-navy hover:bg-tm-navy-deep text-white rounded-lg px-2 font-semibold transition">Tambah</button>
     </form>
+    <?php endif; ?>
   </section>
 
   <!-- Riwayat Stok Opname -->
@@ -615,7 +638,7 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
         </div>
         <div>
           <label class="font-medium text-slate-600">Petugas</label>
-          <input name="petugas" value="<?= e($defaultPetugas) ?>" required class="w-full h-9 mt-1 border border-slate-200 bg-slate-50 focus:bg-white rounded-lg px-3 focus:ring-2 focus:ring-tm-cobalt/15 focus:border-tm-cobalt transition">
+          <input name="petugas" value="<?= e($defaultPetugas) ?>" required <?= $isAdmin ? '' : 'readonly' ?> class="w-full h-9 mt-1 border border-slate-200 <?= $isAdmin ? 'bg-slate-50 focus:bg-white' : 'bg-slate-100 text-slate-500 cursor-not-allowed' ?> rounded-lg px-3 focus:ring-2 focus:ring-tm-cobalt/15 focus:border-tm-cobalt transition">
         </div>
         <div>
           <label class="font-medium text-slate-600">Lokasi aktual</label>

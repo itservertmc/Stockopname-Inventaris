@@ -9,6 +9,7 @@ if (function_exists('require_login')) {
 
 $pdo = db();
 $loggedUser = function_exists('current_user') ? current_user() : null;
+$isAdmin = is_admin();
 $defaultPetugas = (string)($loggedUser['nama_lengkap'] ?? ($_SESSION['last_petugas'] ?? 'IT Staff'));
 
 $bulanIndo = ['', 'JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
@@ -37,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $redirectUrl = 'index.php' . ($redirectQs !== '' ? '?' . $redirectQs : '');
 
     if ($action === 'delete') {
+        require_role('ADMIN');
         $id = (int)($_POST['id'] ?? 0);
         if ($id > 0) {
             $stmt = $pdo->prepare('DELETE FROM aset_inventaris WHERE id = ?');
@@ -54,7 +56,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'opname') {
         $id = (int)($_POST['id'] ?? 0);
         $periode = trim((string)($_POST['periode'] ?? '')) ?: $defaultPeriode;
-        $petugas = trim((string)($_POST['petugas'] ?? '')) ?: $defaultPetugas;
+        $petugas = $isAdmin
+            ? (trim((string)($_POST['petugas'] ?? '')) ?: $defaultPetugas)
+            : (string)($loggedUser['nama_lengkap'] ?? $loggedUser['username'] ?? $defaultPetugas);
         $_SESSION['last_petugas'] = $petugas;
 
         $statusHasil = (string)($_POST['status_hasil'] ?? 'SESUAI');
@@ -297,6 +301,7 @@ $csrf = csrf_token();
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
       background-color: #f3f5f8;
+      overflow-anchor: none;
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
     .ledger-surface {
@@ -304,6 +309,95 @@ $csrf = csrf_token();
       background-image:
         radial-gradient(circle at 96% 18%, rgba(255, 255, 255, 0.08) 0, rgba(255, 255, 255, 0.08) 110px, transparent 111px),
         radial-gradient(circle at 100% 100%, rgba(15, 82, 186, 0.45) 0, rgba(15, 82, 186, 0.45) 220px, transparent 221px);
+    }
+    /* Floating sticky ledger dengan transisi halus */
+    .summary-ledger {
+      will-change: transform, box-shadow;
+      transition:
+        box-shadow 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 360ms ease;
+    }
+    .summary-ledger .ledger-surface {
+      transition: padding 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .summary-ledger .ledger-collapse {
+      display: grid;
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transition:
+        grid-template-rows 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 260ms ease,
+        margin 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .summary-ledger .ledger-collapse > div,
+    .summary-ledger .ledger-collapse > span {
+      overflow: hidden;
+      min-height: 0;
+    }
+    .summary-ledger .ledger-title {
+      transition: font-size 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .summary-ledger .ledger-tile {
+      transition:
+        padding 360ms cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 220ms ease;
+    }
+    .summary-ledger .ledger-num {
+      transition: font-size 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .summary-ledger .ledger-num-wrap {
+      transition: margin 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @media (min-width: 768px) {
+      .summary-ledger.is-floating {
+        transform: translateY(2px);
+        box-shadow:
+          0 18px 36px -14px rgba(0, 44, 84, 0.24),
+          0 6px 14px -8px rgba(15, 23, 42, 0.14);
+        border-color: rgba(0, 59, 111, 0.16);
+      }
+      .summary-ledger.is-floating .ledger-surface {
+        padding-top: 0.7rem;
+        padding-bottom: 0.7rem;
+      }
+      .summary-ledger.is-floating .ledger-title {
+        font-size: 1rem;
+        line-height: 1.3;
+      }
+      .summary-ledger.is-floating .ledger-collapse {
+        grid-template-rows: 0fr;
+        opacity: 0;
+        margin-top: 0 !important;
+      }
+      .summary-ledger.is-floating .ledger-progress-head {
+        margin-bottom: 0.3rem;
+      }
+      .summary-ledger.is-floating .ledger-tile {
+        padding-top: 0.55rem;
+        padding-bottom: 0.6rem;
+        backdrop-filter: blur(8px);
+      }
+      .summary-ledger.is-floating .ledger-tile.bg-white {
+        background-color: rgba(255, 255, 255, 0.94);
+      }
+      .summary-ledger.is-floating .ledger-num-wrap {
+        margin-top: 0.25rem;
+      }
+      .summary-ledger.is-floating .ledger-num {
+        font-size: 1.25rem;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .summary-ledger,
+      .summary-ledger .ledger-surface,
+      .summary-ledger .ledger-collapse,
+      .summary-ledger .ledger-title,
+      .summary-ledger .ledger-tile,
+      .summary-ledger .ledger-num,
+      .summary-ledger .ledger-num-wrap {
+        transition: none !important;
+      }
     }
     .row-item.is-selected {
       background-color: #edf3fb;
@@ -358,11 +452,18 @@ $csrf = csrf_token();
     </a>
 
     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <?php if ($isAdmin): ?>
+      <a href="kelola_user.php" title="Kelola akun &amp; role"
+         class="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-600 text-xs font-medium transition">
+        <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span class="hidden lg:inline">User</span>
+      </a>
       <button type="button" onclick="openImportModal()" title="Import data CSV"
               class="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-600 text-xs font-medium transition">
         <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 12V4m0 0l-3 3m3-3l3 3"/></svg>
         <span class="hidden lg:inline">Import</span>
       </button>
+      <?php endif; ?>
 
       <a href="export_csv.php<?= e($filterSuffix) ?>" title="Export CSV sesuai filter"
          class="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-600 text-xs font-medium transition">
@@ -376,18 +477,20 @@ $csrf = csrf_token();
         <span class="hidden sm:inline">Cetak stiker</span>
       </a>
 
+      <?php if ($isAdmin): ?>
       <a href="<?= e($addUrl) ?>"
          class="inline-flex items-center gap-1.5 h-9 px-3 sm:px-3.5 rounded-lg bg-tm-cobalt hover:bg-tm-cobalt-hover text-white text-xs font-semibold shadow-sm transition">
         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
         <span class="hidden sm:inline">Tambah aset</span>
         <span class="sm:hidden">Tambah</span>
       </a>
+      <?php endif; ?>
 
       <?php if ($loggedUser): ?>
         <div class="flex items-center gap-2 pl-2 ml-0.5 sm:ml-1 border-l border-slate-200">
           <div class="hidden xl:block text-right leading-tight">
             <div class="text-xs font-semibold text-slate-800"><?= e($loggedUser['nama_lengkap'] ?? $loggedUser['username']) ?></div>
-            <div class="text-[11px] text-slate-400"><?= e(ucfirst(strtolower((string)($loggedUser['role'] ?? 'petugas')))) ?></div>
+            <div class="text-[11px] text-slate-400"><?= e(role_label((string)($loggedUser['role'] ?? 'PETUGAS'))) ?></div>
           </div>
           <form method="post" action="logout.php" class="inline">
             <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
@@ -421,30 +524,36 @@ $csrf = csrf_token();
     </div>
   <?php endif; ?>
 
-  <!-- Ledger Ringkasan & Progres Opname (satu kesatuan) -->
-  <section aria-label="Ringkasan inventaris dan progres opname" class="rounded-2xl overflow-hidden shadow-ledger border border-tm-navy/10 bg-white">
+  <!-- Ledger Ringkasan & Progres Opname (sticky melayang di desktop) -->
+  <section id="summaryLedger" aria-label="Ringkasan inventaris dan progres opname" class="summary-ledger md:sticky md:top-[76px] z-20 rounded-2xl overflow-hidden shadow-ledger border border-tm-navy/10 bg-white">
     <div class="ledger-surface px-5 sm:px-6 py-5 text-white">
-      <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
-        <div class="space-y-1">
-          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Ringkasan inventaris IT</h1>
-          <p class="text-[13px] text-blue-100/90 max-w-xl">
-            <span class="font-semibold text-white tabular-nums"><?= $sudahDicek ?></span> dari
-            <span class="font-semibold text-white tabular-nums"><?= $totalAset ?></span> aset sudah diverifikasi pada stok opname.
-            Pilih angka di bawah untuk memfilter daftar.
-          </p>
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="min-w-0">
+          <h1 class="ledger-title text-lg sm:text-xl font-bold tracking-tight text-white">Ringkasan inventaris IT</h1>
+          <div class="ledger-collapse mt-1">
+            <div>
+              <p class="text-[13px] text-blue-100/90 max-w-xl">
+                <span class="font-semibold text-white tabular-nums"><?= $sudahDicek ?></span> dari
+                <span class="font-semibold text-white tabular-nums"><?= $totalAset ?></span> aset sudah diverifikasi pada stok opname.
+                Pilih angka di bawah untuk memfilter daftar.
+              </p>
+            </div>
+          </div>
         </div>
 
         <div class="w-full md:w-72 lg:w-80 shrink-0">
-          <div class="flex items-baseline justify-between text-xs mb-2">
+          <div class="ledger-progress-head flex items-baseline justify-between text-xs mb-2">
             <span class="text-blue-100/90 font-medium">Progres opname</span>
             <span class="text-base font-bold text-white tabular-nums"><?= $persenDicek ?>%</span>
           </div>
           <div class="h-2 w-full rounded-full bg-white/15 overflow-hidden" role="progressbar" aria-valuenow="<?= $persenDicek ?>" aria-valuemin="0" aria-valuemax="100" aria-label="Persentase aset sudah dicek">
             <div class="h-full rounded-full bg-emerald-400 transition-all duration-500" style="width: <?= $persenDicek ?>%;"></div>
           </div>
-          <div class="flex items-center justify-between text-[11px] text-blue-100/75 mt-1.5 tabular-nums">
-            <span><?= $sudahDicek ?> sudah dicek</span>
-            <span><?= $belumCek ?> belum dicek</span>
+          <div class="ledger-collapse mt-1.5">
+            <div class="flex items-center justify-between text-[11px] text-blue-100/75 tabular-nums">
+              <span><?= $sudahDicek ?> sudah dicek</span>
+              <span><?= $belumCek ?> belum dicek</span>
+            </div>
           </div>
         </div>
       </div>
@@ -518,7 +627,7 @@ $csrf = csrf_token();
       <?php foreach ($ledgerItems as $item): ?>
         <a href="<?= e($item['url']) ?>"
            aria-current="<?= $item['active'] ? 'true' : 'false' ?>"
-           class="relative group px-4 sm:px-5 py-4 flex flex-col justify-between transition-colors <?= $item['active'] ? $item['activeBg'] : 'bg-white hover:bg-slate-50' ?>">
+           class="ledger-tile relative group px-4 sm:px-5 py-4 flex flex-col justify-between <?= $item['active'] ? $item['activeBg'] : 'bg-white hover:bg-slate-50' ?>">
           <span class="absolute inset-x-0 bottom-0 h-[3px] transition-opacity <?= $item['accentBar'] ?> <?= $item['active'] ? 'opacity-100' : 'opacity-0 group-hover:opacity-35' ?>"></span>
           <div class="flex items-center justify-between gap-2">
             <span class="text-[12px] font-semibold <?= $item['active'] ? 'text-slate-900' : 'text-slate-600' ?>"><?= e($item['label']) ?></span>
@@ -526,10 +635,12 @@ $csrf = csrf_token();
               <span class="w-1.5 h-1.5 rounded-full shrink-0 <?= $item['accentBar'] ?>"></span>
             <?php endif; ?>
           </div>
-          <div class="mt-2 flex items-baseline gap-2">
-            <span class="text-2xl sm:text-[26px] font-bold leading-none tracking-tight tabular-nums <?= $item['numCls'] ?>"><?= $item['value'] ?></span>
+          <div class="ledger-num-wrap mt-2 flex items-baseline gap-2">
+            <span class="ledger-num text-2xl sm:text-[26px] font-bold leading-none tracking-tight tabular-nums <?= $item['numCls'] ?>"><?= $item['value'] ?></span>
           </div>
-          <span class="mt-1.5 text-[11px] text-slate-400 truncate"><?= e($item['sub']) ?></span>
+          <div class="ledger-collapse mt-1.5">
+            <span class="text-[11px] text-slate-400 truncate block"><?= e($item['sub']) ?></span>
+          </div>
         </a>
       <?php endforeach; ?>
     </div>
@@ -712,9 +823,11 @@ $csrf = csrf_token();
                       Reset filter
                     </a>
                   <?php endif; ?>
-                  <a href="<?= e($addUrl) ?>" class="inline-flex items-center h-9 px-4 rounded-lg bg-tm-cobalt hover:bg-tm-cobalt-hover text-white text-xs font-semibold transition">
-                    Tambah aset
-                  </a>
+                  <?php if ($isAdmin): ?>
+                    <a href="<?= e($addUrl) ?>" class="inline-flex items-center h-9 px-4 rounded-lg bg-tm-cobalt hover:bg-tm-cobalt-hover text-white text-xs font-semibold transition">
+                      Tambah aset
+                    </a>
+                  <?php endif; ?>
                 </div>
               </td>
             </tr>
@@ -825,14 +938,15 @@ $csrf = csrf_token();
                         class="h-7 px-2.5 rounded-md bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200/80 hover:border-emerald-600 text-[11.5px] font-semibold transition">
                   Cek
                 </button>
-                <a href="form_aset.php?id=<?= (int)$a['id'] ?>"
+                <a href="form_aset.php?id=<?= (int)$a['id'] ?>" title="<?= $isAdmin ? 'Edit data lengkap' : 'Edit data umum' ?>"
                    class="inline-flex items-center h-7 px-2.5 rounded-md bg-white hover:bg-tm-soft text-slate-700 hover:text-tm-navy border border-slate-200 hover:border-tm-cobalt/30 text-[11.5px] font-medium transition">
-                  Edit
+                  <?= $isAdmin ? 'Edit' : 'Umum' ?>
                 </a>
                 <a href="cetak_stiker.php?ids=<?= (int)$a['id'] ?>" target="_blank" title="Cetak stiker QR aset ini"
                    class="inline-flex items-center h-7 px-2 rounded-md bg-white hover:bg-tm-navy text-tm-navy hover:text-white border border-slate-200 hover:border-tm-navy text-[11.5px] font-semibold transition">
                   QR
                 </a>
+                <?php if ($isAdmin): ?>
                 <form method="post" action="index.php" class="inline" data-kode="<?= e($a['kode_inventaris']) ?>" onsubmit="return confirm('Hapus aset ' + this.dataset.kode + ' beserta sub-unit dan riwayatnya?')">
                   <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                   <input type="hidden" name="action" value="delete">
@@ -843,6 +957,7 @@ $csrf = csrf_token();
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3M4 7h16"/></svg>
                   </button>
                 </form>
+                <?php endif; ?>
               </div>
             </td>
           </tr>
@@ -926,8 +1041,8 @@ $csrf = csrf_token();
         </div>
         <div>
           <label for="op_petugas" class="font-medium text-slate-600">Petugas</label>
-          <input id="op_petugas" name="petugas" value="<?= e($defaultPetugas) ?>" required
-                 class="w-full h-9 mt-1 border border-slate-200 bg-slate-50 focus:bg-white rounded-lg px-3 focus:ring-2 focus:ring-tm-cobalt/15 focus:border-tm-cobalt transition">
+          <input id="op_petugas" name="petugas" value="<?= e($defaultPetugas) ?>" required <?= $isAdmin ? '' : 'readonly' ?>
+                 class="w-full h-9 mt-1 border border-slate-200 <?= $isAdmin ? 'bg-slate-50 focus:bg-white' : 'bg-slate-100 text-slate-500 cursor-not-allowed' ?> rounded-lg px-3 focus:ring-2 focus:ring-tm-cobalt/15 focus:border-tm-cobalt transition">
         </div>
         <div>
           <label for="op_lokasi_id" class="font-medium text-slate-600">Lokasi aktual</label>
@@ -969,6 +1084,7 @@ $csrf = csrf_token();
   </form>
 </div>
 
+<?php if ($isAdmin): ?>
 <!-- Modal Import CSV -->
 <div id="importModal" role="dialog" aria-modal="true" aria-labelledby="impModalTitle"
      class="hidden fixed inset-0 bg-slate-900/45 backdrop-blur-[2px] z-50 flex items-center justify-center p-4"
@@ -994,6 +1110,7 @@ $csrf = csrf_token();
     </div>
   </form>
 </div>
+<?php endif; ?>
 
 <datalist id="dl_kondisi">
   <?php foreach ($kondisiList as $v): ?><option value="<?= e($v) ?>"><?php endforeach; ?>
@@ -1090,6 +1207,32 @@ function printSelected() {
   if (!ids.length) return alert('Centang minimal satu aset terlebih dahulu.');
   window.open('cetak_stiker.php?ids=' + ids.join(','), '_blank');
 }
+
+// Smooth floating state saat halaman di-scroll (pakai hysteresis agar tidak jitter)
+(() => {
+  const ledger = document.getElementById('summaryLedger');
+  if (!ledger) return;
+  let floating = false;
+  let ticking = false;
+
+  const updateFloating = () => {
+    ticking = false;
+    const y = window.scrollY || window.pageYOffset || 0;
+    const next = floating ? y > 16 : y > 56;
+    if (next !== floating) {
+      floating = next;
+      ledger.classList.toggle('is-floating', floating);
+    }
+  };
+
+  window.addEventListener('scroll', () => {
+    if (!ticking) {
+      ticking = true;
+      window.requestAnimationFrame(updateFloating);
+    }
+  }, { passive: true });
+  updateFloating();
+})();
 </script>
 </body>
 </html>
