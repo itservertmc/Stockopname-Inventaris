@@ -448,14 +448,27 @@ $inputCls = 'w-full mt-1 px-3 py-2.5 text-[13px] bg-slate-50 focus:bg-white bord
       </button>
     </form>
 
-    <?php if ($subunits): ?>
+    <?php if ($subunits):
+      $baseKode = trim((string)$a['kode_inventaris']); ?>
       <section class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 space-y-2 shadow-sheet">
-        <h3 class="text-xs font-bold text-slate-900">Titik / sub-unit terkelompok <span class="text-slate-400 font-medium">(<?= count($subunits) ?>)</span></h3>
+        <h3 class="text-xs font-bold text-slate-900">Titik / sub-unit terkelompok <span class="text-slate-400 font-medium tabular-nums">(A–<?= e(unit_suffix(count($subunits))) ?> · <?= count($subunits) + 1 ?> titik)</span></h3>
         <ul class="divide-y divide-slate-100 text-xs">
-          <?php foreach ($subunits as $s): ?>
+          <li class="py-2 flex items-center justify-between gap-2">
+            <div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-bold text-tm-navy tabular-nums"><?= e($baseKode . ' A') ?></span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-tm-soft text-tm-navy">Induk</span>
+              </div>
+              <div class="font-semibold text-slate-800 mt-0.5"><?= e($a['pemakai'] ?: '-') ?></div>
+              <div class="text-[11px] text-slate-400"><?= e($a['kode_lokasi'] ?: '-') ?><?= $a['merk'] ? ', ' . e($a['merk']) : '' ?></div>
+            </div>
+            <span class="font-bold text-slate-700 shrink-0 tabular-nums bg-slate-100 px-2 py-0.5 rounded-md">Qty 1</span>
+          </li>
+          <?php foreach ($subunits as $i => $s): ?>
             <li class="py-2 flex items-center justify-between gap-2">
               <div>
-                <div class="font-semibold text-slate-800"><?= e($s['lokasi_pemakai']) ?></div>
+                <div class="font-bold text-slate-700 tabular-nums"><?= e($baseKode . ' ' . unit_suffix($i + 1)) ?></div>
+                <div class="font-semibold text-slate-800 mt-0.5"><?= e($s['lokasi_pemakai']) ?></div>
                 <div class="text-[11px] text-slate-400"><?= e($s['lokasi_kode'] ?: '-') ?><?= $s['merk'] ? ', ' . e($s['merk']) : '' ?></div>
               </div>
               <span class="font-bold text-slate-700 shrink-0 tabular-nums bg-slate-100 px-2 py-0.5 rounded-md">Qty <?= (int)$s['qty'] ?></span>

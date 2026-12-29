@@ -495,7 +495,7 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
   <!-- Sub-unit / Titik Terkelompok -->
   <section class="bg-white border border-slate-200/90 rounded-2xl shadow-sheet overflow-hidden">
     <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-      <h2 class="font-bold text-[13.5px] text-slate-900">Sub-unit / titik terkelompok <span class="text-slate-400 font-medium tabular-nums">(<?= $subCount ?>)</span></h2>
+      <h2 class="font-bold text-[13.5px] text-slate-900">Sub-unit / titik terkelompok <span class="text-slate-400 font-medium tabular-nums">(<?= $subCount > 0 ? 'A–' . e(unit_suffix($subCount)) . ' · ' . ($subCount + 1) . ' titik' : '0' ?>)</span></h2>
     </div>
 
     <?php if ($subunits): ?>
@@ -503,7 +503,7 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
         <table class="w-full text-[12.5px]">
           <thead class="bg-slate-50 text-slate-600 border-b border-slate-200/80 text-left">
             <tr>
-              <th class="px-5 py-2.5 w-10 text-[11.5px] font-semibold">#</th>
+              <th class="px-5 py-2.5 text-[11.5px] font-semibold whitespace-nowrap">Sub</th>
               <th class="px-3 py-2.5 text-[11.5px] font-semibold">Item</th>
               <th class="px-3 py-2.5 text-[11.5px] font-semibold">Merk</th>
               <th class="px-3 py-2.5 text-[11.5px] font-semibold">Tgl beli</th>
@@ -516,9 +516,25 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
+            <?php $baseKode = trim((string)$a['kode_inventaris']); ?>
+            <tr class="bg-tm-soft/35 hover:bg-tm-soft/60 transition-colors">
+              <td class="px-5 py-3 whitespace-nowrap">
+                <span class="font-bold text-tm-navy tabular-nums"><?= e($baseKode . ' A') ?></span>
+                <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-tm-soft text-tm-navy">Induk</span>
+              </td>
+              <td class="px-3 py-3"><?= e($a['nama_aset'] ?: '-') ?></td>
+              <td class="px-3 py-3 text-slate-500"><?= e($a['merk'] ?: '-') ?></td>
+              <td class="px-3 py-3 whitespace-nowrap text-slate-500 tabular-nums"><?= e($a['tanggal_beli'] ?: '-') ?></td>
+              <td class="px-3 py-3"><?= e($a['kode_lokasi'] ?: '-') ?></td>
+              <td class="px-3 py-3 font-semibold text-slate-800"><?= e($a['pemakai'] ?: '-') ?></td>
+              <td class="px-3 py-3 text-center font-semibold tabular-nums">1</td>
+              <?php if ($isAdmin): ?>
+              <td class="px-5 py-3 text-right text-slate-300">—</td>
+              <?php endif; ?>
+            </tr>
             <?php foreach ($subunits as $i => $s): ?>
               <tr class="hover:bg-tm-soft/45 transition-colors">
-                <td class="px-5 py-3 text-slate-400 tabular-nums"><?= $i + 1 ?></td>
+                <td class="px-5 py-3 whitespace-nowrap font-bold text-slate-700 tabular-nums"><?= e($baseKode . ' ' . unit_suffix($i + 1)) ?></td>
                 <td class="px-3 py-3"><?= e($s['nama_item'] ?: '-') ?></td>
                 <td class="px-3 py-3 text-slate-500"><?= e($s['merk'] ?: '-') ?></td>
                 <td class="px-3 py-3 whitespace-nowrap text-slate-500 tabular-nums"><?= e($s['tanggal_beli'] ?: '-') ?></td>

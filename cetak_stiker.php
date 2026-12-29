@@ -130,16 +130,58 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $rows = $stmt->fetchAll();
 
+// Ekspansi sub-unit agar kode cetak diberi huruf belakang (A, B, C, ...) seperti di laporan Excel
+$subunitsByAsset = [];
+if ($rows) {
+    $assetIds = array_column($rows, 'id');
+    $subPh = implode(',', array_fill(0, count($assetIds), '?'));
+    $subStmt = $pdo->prepare("SELECT * FROM aset_detail_unit WHERE aset_id IN ($subPh) ORDER BY aset_id ASC, id ASC");
+    $subStmt->execute($assetIds);
+    foreach ($subStmt->fetchAll() as $sub) {
+        $subunitsByAsset[(int)$sub['aset_id']][] = $sub;
+    }
+}
+
+$stickerRows = [];
+foreach ($rows as $a) {
+    $baseKode = trim((string)$a['kode_inventaris']);
+    $subs = $subunitsByAsset[(int)$a['id']] ?? [];
+    if (!$subs) {
+        $a['kode_tampil'] = $baseKode;
+        $stickerRows[] = $a;
+        continue;
+    }
+
+    $a['kode_tampil'] = $baseKode . ' A';
+    $stickerRows[] = $a;
+
+    foreach ($subs as $subIdx => $sub) {
+        $subMerk = trim((string)($sub['merk'] ?? ''));
+        $sameMerk = $subMerk === '' || strcasecmp($subMerk, trim((string)($a['merk'] ?? ''))) === 0;
+        $stickerRows[] = array_merge($a, [
+            'kode_tampil'  => $baseKode . ' ' . unit_suffix($subIdx + 1),
+            'nama_aset'    => trim((string)($sub['nama_item'] ?? '')) ?: $a['nama_aset'],
+            'merk'         => $subMerk !== '' ? $subMerk : $a['merk'],
+            'tipe'         => $sameMerk ? $a['tipe'] : '',
+            'tanggal_beli' => trim((string)($sub['tanggal_beli'] ?? '')) ?: $a['tanggal_beli'],
+            'kode_lokasi'  => trim((string)($sub['lokasi_kode'] ?? '')) ?: $a['kode_lokasi'],
+            'pemakai'      => trim((string)($sub['lokasi_pemakai'] ?? '')) ?: $a['pemakai'],
+        ]);
+    }
+}
+
 // Sisipkan slot kosong jika lembar stiker sudah terpakai sebagian
 $cells = [];
 for ($i = 0; $i < $offset; $i++) {
     $cells[] = null;
 }
 $qrItems = [];
-foreach ($rows as $idx => $a) {
+foreach ($stickerRows as $idx => $a) {
     $qrId = null;
     if ($showQr) {
-        $payload = build_qr_payload($a, $mode, $company);
+        // Mode URL tetap ke kode induk agar scan QR selalu ditemukan di opname.php
+        $qrAsset = $mode === 'text' ? array_merge($a, ['kode_inventaris' => $a['kode_tampil']]) : $a;
+        $payload = build_qr_payload($qrAsset, $mode, $company);
         $qrId = 'qr_' . $idx;
         $qrItems[] = ['id' => $qrId, 'text' => $payload];
     }
@@ -167,7 +209,7 @@ $buildSelfUrl = static function (array $overrides): string {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cetak stiker <?= $showQr ? 'QR' : 'tanpa QR' ?> 5×2,5 cm (<?= count($rows) ?> aset) — <?= e($company) ?></title>
+  <title>Cetak stiker <?= $showQr ? 'QR' : 'tanpa QR' ?> 5×2,5 cm (<?= count($stickerRows) ?> stiker) — <?= e($company) ?></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -327,7 +369,7 @@ $buildSelfUrl = static function (array $overrides): string {
         <div class="hidden md:block min-w-0">
           <h1 class="font-bold text-[14px] text-slate-900 leading-tight truncate">Cetak stiker <?= $showQr ? 'dengan QR' : 'tanpa QR' ?> (5 × 2,5 cm)</h1>
           <p class="text-[11.5px] text-slate-500 leading-tight truncate tabular-nums">
-            <?= count($rows) ?> aset, <?= count($pages) ?> lembar A4 <?= e(strtolower($orientasi)) ?> (<?= $kolom ?>×<?= $baris ?> = <?= $perLembar ?>/lbr)
+            <?= count($rows) ?> aset<?php if (count($stickerRows) !== count($rows)): ?> (<?= count($stickerRows) ?> stiker)<?php endif; ?>, <?= count($pages) ?> lembar A4 <?= e(strtolower($orientasi)) ?> (<?= $kolom ?>×<?= $baris ?> = <?= $perLembar ?>/lbr)
           </p>
         </div>
       </a>
@@ -468,7 +510,7 @@ $buildSelfUrl = static function (array $overrides): string {
                   <!-- Kode & nama aset -->
                   <div style="min-width:0;">
                     <div style="font-size:6.8pt; font-weight:800; color:#0f172a; letter-spacing:0.05px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                      <?= e($a['kode_inventaris']) ?>
+                      <?= e($a['kode_tampil']) ?>
                     </div>
                     <div style="font-size:5.0pt; font-weight:700; color:#1e293b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:0.35mm;">
                       <?= e($a['nama_aset']) ?>
@@ -515,7 +557,7 @@ $buildSelfUrl = static function (array $overrides): string {
                   <!-- Fokus utama: Kode inventaris besar + nama aset + merk/tipe -->
                   <div style="min-width:0; display:flex; flex-direction:column; justify-content:center; padding:0.6mm 0;">
                     <div style="font-size:10.0pt; font-weight:800; color:#0f172a; letter-spacing:0.1px; line-height:1.02; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums;">
-                      <?= e($a['kode_inventaris']) ?>
+                      <?= e($a['kode_tampil']) ?>
                     </div>
                     <div style="font-size:5.7pt; font-weight:700; color:#003b6f; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:0.55mm;">
                       <?= e($a['nama_aset']) ?>

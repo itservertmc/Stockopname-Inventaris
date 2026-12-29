@@ -891,9 +891,10 @@ $csrf = csrf_token();
                 <span class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold <?= $a['status_kode'] === 'BELUM_BERNOMOR' ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20' : 'bg-tm-soft text-tm-navy' ?>">
                   <?= e($a['entitas']) ?>
                 </span>
-                <?php if ((int)$a['jml_subunit'] > 0): ?>
-                  <span class="px-1.5 py-0.5 rounded text-[10.5px] font-medium bg-slate-100 text-slate-600">
-                    +<?= (int)$a['jml_subunit'] ?> titik
+                <?php if ((int)$a['jml_subunit'] > 0):
+                  $jmlSub = (int)$a['jml_subunit']; ?>
+                  <span class="px-1.5 py-0.5 rounded text-[10.5px] font-medium bg-slate-100 text-slate-600 tabular-nums">
+                    A–<?= e(unit_suffix($jmlSub)) ?> · <?= $jmlSub + 1 ?> titik
                   </span>
                 <?php endif; ?>
               </div>
