@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/config.php';
+require_once __DIR__ . '/ba_helper.php';
 require_login();
 
 header('X-Content-Type-Options: nosniff');
@@ -23,12 +24,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_role('ADMIN');
         $delId = (int)($_POST['id'] ?? 0);
         if ($delId > 0) {
+            $oldAsset = ba_asset_with_lokasi($pdo, $delId);
             $stmt = $pdo->prepare('DELETE FROM aset_inventaris WHERE id = ?');
             $stmt->execute([$delId]);
-            flash_set(
-                $stmt->rowCount() > 0 ? 'success' : 'error',
-                $stmt->rowCount() > 0 ? 'Aset beserta sub-unit dan riwayat opname berhasil dihapus.' : 'Aset tidak ditemukan.'
-            );
+            if ($stmt->rowCount() > 0 && $oldAsset) {
+                $ba = ba_create_from_asset($pdo, 'KELUAR', $oldAsset);
+                $msg = 'Aset ' . $oldAsset['kode_inventaris'] . ' beserta sub-unit dan riwayat opname berhasil dihapus.';
+                if ($ba) {
+                    $msg .= ' Berita Acara ' . $ba['nomor_ba'] . ' telah dibuat.';
+                }
+                flash_set('success', $msg);
+            } else {
+                flash_set('error', 'Aset tidak ditemukan.');
+            }
         }
         header('Location: index.php');
         exit;
@@ -112,13 +120,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $tglOpname = $rawTgl . ' ' . date('H:i:s');
         }
 
-        $chk = $pdo->prepare('SELECT id FROM aset_inventaris WHERE id = ? LIMIT 1');
-        $chk->execute([$asetId]);
-        if (!$chk->fetch()) {
+        $asetRow = ba_asset_with_lokasi($pdo, $asetId);
+        if (!$asetRow) {
             flash_set('error', 'Aset tidak ditemukan.');
             header('Location: index.php');
             exit;
         }
+        $oldLokasiId = $asetRow['lokasi_id'] !== null ? (int)$asetRow['lokasi_id'] : null;
 
         try {
             $lokasiKode = null;
@@ -155,7 +163,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
 
             $pdo->commit();
-            flash_set('success', 'Hasil stok opname (' . status_label($statusHasil) . ') berhasil disimpan.');
+            $msg = 'Hasil stok opname (' . status_label($statusHasil) . ') berhasil disimpan.';
+            if ($oldLokasiId !== $lokasiId) {
+                $after = ba_asset_with_lokasi($pdo, $asetId) ?: $asetRow;
+                $ba = ba_create_from_asset($pdo, 'PINDAH', $after, [
+                    'lokasi_lama' => (string)($asetRow['kode_lokasi'] ?? '-'),
+                    'lokasi_baru' => (string)($after['kode_lokasi'] ?? '-'),
+                    'keterangan'  => $catatan ?: '',
+                ]);
+                if ($ba) {
+                    $msg .= ' Berita Acara ' . $ba['nomor_ba'] . ' telah dibuat.';
+                }
+            }
+            flash_set('success', $msg);
         } catch (Throwable $ex) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -214,6 +234,7 @@ $qrMode = in_array($_GET['qr'] ?? '', ['text', 'url'], true) ? (string)$_GET['qr
 $isLocalUrl = (bool)preg_match('#^https?://(localhost|127\.0\.0\.1)(:\d+)?(/|$)#i', $qrPayloads['url']);
 
 $flash = flash_get();
+$recentBa = ba_pop_recent();
 $csrf = csrf_token();
 $subCount = count($subunits);
 $spek = implode(' · ', array_filter([$a['processor'] ?? '', $a['ram'] ?? '', $a['storage'] ?? '']));
@@ -335,6 +356,7 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
       <button type="button" onclick="document.getElementById('flashAlert')?.remove()" aria-label="Tutup notifikasi" class="opacity-60 hover:opacity-100 w-7 h-7 rounded-lg hover:bg-black/5 flex items-center justify-center text-lg leading-none">&times;</button>
     </div>
   <?php endif; ?>
+  <?= ba_render_recent_banner($recentBa) ?>
 
   <!-- Ringkasan Aset & QR -->
   <section class="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-sheet">
@@ -455,6 +477,10 @@ $defaultHasil = in_array((string)$a['status_opname'], ['SESUAI', 'PERLU_PERBAIKA
           <a href="opname.php?kode=<?= rawurlencode((string)$a['kode_inventaris']) ?>"
              class="block w-full text-center bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium px-3 py-2 rounded-lg transition">
             Buka halaman cek (HP)
+          </a>
+          <a href="berita_acara.php?q=<?= rawurlencode((string)$a['kode_inventaris']) ?>"
+             class="block w-full text-center bg-white hover:bg-tm-soft border border-slate-200 text-tm-navy text-xs font-medium px-3 py-2 rounded-lg transition">
+            Riwayat Berita Acara
           </a>
         </div>
 
