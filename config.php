@@ -507,6 +507,17 @@ function status_dot_class(string $status): string
     };
 }
 
+function unit_suffix(int $index): string
+{
+    $s = '';
+    $n = $index;
+    do {
+        $s = chr(65 + ($n % 26)) . $s;
+        $n = intdiv($n, 26) - 1;
+    } while ($n >= 0);
+    return $s;
+}
+
 function status_badge_class(string $status): string
 {
     return match ($status) {
