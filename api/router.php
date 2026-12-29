@@ -13,6 +13,7 @@ $allowed = [
     'export_csv.php',
     'import_csv.php',
     'kelola_user.php',
+    'berita_acara.php',
 ];
 
 $reqPath = (string)(parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?? '/');

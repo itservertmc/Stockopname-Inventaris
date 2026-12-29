@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/config.php';
+require_once __DIR__ . '/ba_helper.php';
 
 // Otomatis aktif jika config.php sudah memakai helper login
 if (function_exists('require_login')) {
@@ -41,10 +42,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_role('ADMIN');
         $id = (int)($_POST['id'] ?? 0);
         if ($id > 0) {
+            $oldAsset = ba_asset_with_lokasi($pdo, $id);
             $stmt = $pdo->prepare('DELETE FROM aset_inventaris WHERE id = ?');
             $stmt->execute([$id]);
-            if ($stmt->rowCount() > 0) {
-                flash_set('success', 'Aset beserta sub-unit dan riwayat opname berhasil dihapus.');
+            if ($stmt->rowCount() > 0 && $oldAsset) {
+                $ba = ba_create_from_asset($pdo, 'KELUAR', $oldAsset);
+                $msg = 'Aset ' . $oldAsset['kode_inventaris'] . ' beserta sub-unit dan riwayat opname berhasil dihapus.';
+                if ($ba) {
+                    $msg .= ' Berita Acara ' . $ba['nomor_ba'] . ' telah dibuat.';
+                }
+                flash_set('success', $msg);
             } else {
                 flash_set('error', 'Aset tidak ditemukan atau sudah dihapus.');
             }
@@ -83,14 +90,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         try {
-            $chk = $pdo->prepare('SELECT id, kode_inventaris FROM aset_inventaris WHERE id = ?');
-            $chk->execute([$id]);
-            $asetRow = $chk->fetch();
+            $asetRow = ba_asset_with_lokasi($pdo, $id);
             if (!$asetRow) {
                 flash_set('error', 'Aset tidak ditemukan.');
                 header('Location: ' . $redirectUrl);
                 exit;
             }
+            $oldLokasiId = $asetRow['lokasi_id'] !== null ? (int)$asetRow['lokasi_id'] : null;
 
             $lokasiKode = null;
             if ($lokasiId !== null) {
@@ -126,7 +132,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
 
             $pdo->commit();
-            flash_set('success', 'Hasil opname ' . $asetRow['kode_inventaris'] . ' (' . status_label($statusHasil) . ') berhasil disimpan.');
+            $msg = 'Hasil opname ' . $asetRow['kode_inventaris'] . ' (' . status_label($statusHasil) . ') berhasil disimpan.';
+            if ($oldLokasiId !== $lokasiId) {
+                $after = ba_asset_with_lokasi($pdo, $id) ?: $asetRow;
+                $ba = ba_create_from_asset($pdo, 'PINDAH', $after, [
+                    'lokasi_lama' => (string)($asetRow['kode_lokasi'] ?? '-'),
+                    'lokasi_baru' => (string)($after['kode_lokasi'] ?? '-'),
+                    'keterangan'  => $catatan ?: '',
+                ]);
+                if ($ba) {
+                    $msg .= ' Berita Acara ' . $ba['nomor_ba'] . ' telah dibuat.';
+                }
+            }
+            flash_set('success', $msg);
         } catch (Throwable $ex) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -258,6 +276,7 @@ $removeFilterUrl = static function (string $key) use ($activeFilters): string {
 };
 
 $flash = flash_get();
+$recentBa = ba_pop_recent();
 $csrf = csrf_token();
 ?>
 <!DOCTYPE html>
@@ -465,6 +484,12 @@ $csrf = csrf_token();
       </button>
       <?php endif; ?>
 
+      <a href="berita_acara.php" title="Arsip Berita Acara"
+         class="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-600 text-xs font-medium transition">
+        <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <span class="hidden lg:inline">Berita Acara</span>
+      </a>
+
       <a href="export_csv.php<?= e($filterSuffix) ?>" title="Export CSV sesuai filter"
          class="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-600 text-xs font-medium transition">
         <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0 0l-3-3m3 3l3-3"/></svg>
@@ -523,6 +548,7 @@ $csrf = csrf_token();
               class="text-current opacity-60 hover:opacity-100 w-7 h-7 rounded-lg hover:bg-black/5 flex items-center justify-center text-lg leading-none transition shrink-0">&times;</button>
     </div>
   <?php endif; ?>
+  <?= ba_render_recent_banner($recentBa) ?>
 
   <!-- Ledger Ringkasan & Progres Opname (sticky melayang di desktop) -->
   <section id="summaryLedger" aria-label="Ringkasan inventaris dan progres opname" class="summary-ledger md:sticky md:top-[76px] z-20 rounded-2xl overflow-hidden shadow-ledger border border-tm-navy/10 bg-white">

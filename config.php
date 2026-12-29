@@ -298,6 +298,7 @@ function safe_redirect_path(?string $target, string $default = 'index.php'): str
         'export_csv.php',
         'import_csv.php',
         'kelola_user.php',
+        'berita_acara.php',
     ];
     if (!in_array($path, $allowedPages, true)) {
         return $default;

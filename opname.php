@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/config.php';
+require_once __DIR__ . '/ba_helper.php';
 require_login();
 
 header('X-Content-Type-Options: nosniff');
@@ -42,15 +43,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $catatanIt = trim((string)($_POST['catatan_it'] ?? '')) ?: null;
     $keputusan = trim((string)($_POST['keputusan'] ?? '')) ?: null;
 
-    $chk = $pdo->prepare('SELECT id, kode_inventaris FROM aset_inventaris WHERE id = ?');
-    $chk->execute([$asetId]);
-    $asetRow = $chk->fetch();
+    $asetRow = ba_asset_with_lokasi($pdo, $asetId);
 
     if (!$asetRow) {
         flash_set('error', 'Aset tidak ditemukan.');
         header('Location: opname.php');
         exit;
     }
+    $oldLokasiId = $asetRow['lokasi_id'] !== null ? (int)$asetRow['lokasi_id'] : null;
 
     try {
         $lokasiKode = null;
@@ -102,7 +102,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $pdo->commit();
-        flash_set('success', 'Status ' . $asetRow['kode_inventaris'] . ' diperbarui ke ' . status_label($statusHasil) . '.');
+        $msg = 'Status ' . $asetRow['kode_inventaris'] . ' diperbarui ke ' . status_label($statusHasil) . '.';
+        if ($oldLokasiId !== $lokasiId) {
+            $after = ba_asset_with_lokasi($pdo, $asetId) ?: $asetRow;
+            $ba = ba_create_from_asset($pdo, 'PINDAH', $after, [
+                'lokasi_lama' => (string)($asetRow['kode_lokasi'] ?? '-'),
+                'lokasi_baru' => (string)($after['kode_lokasi'] ?? '-'),
+                'keterangan'  => $catatanTemuan ?: '',
+            ]);
+            if ($ba) {
+                $msg .= ' Berita Acara ' . $ba['nomor_ba'] . ' telah dibuat.';
+            }
+        }
+        flash_set('success', $msg);
     } catch (Throwable $ex) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -150,6 +162,7 @@ $kondisiList = ['NORMAL', 'BATERAI DROP', 'DROP', 'ADAPTOR RUSAK', 'LCD RUSAK', 
 $stiker = get_stiker_setting();
 $company = (string)$stiker['nama_perusahaan'];
 $flash = flash_get();
+$recentBa = ba_pop_recent();
 $csrf = csrf_token();
 $inputCls = 'w-full mt-1 px-3 py-2.5 text-[13px] bg-slate-50 focus:bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-tm-cobalt/15 focus:border-tm-cobalt transition';
 ?>
@@ -237,6 +250,7 @@ $inputCls = 'w-full mt-1 px-3 py-2.5 text-[13px] bg-slate-50 focus:bg-white bord
       <button type="button" onclick="document.getElementById('flashAlert')?.remove()" aria-label="Tutup notifikasi" class="opacity-60 hover:opacity-100 w-7 h-7 rounded-lg hover:bg-black/5 flex items-center justify-center text-base leading-none">&times;</button>
     </div>
   <?php endif; ?>
+  <?= ba_render_recent_banner($recentBa) ?>
 
   <?php if (!$a): ?>
     <section class="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-3.5 shadow-sheet">

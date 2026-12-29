@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/config.php';
+require_once __DIR__ . '/ba_helper.php';
 require_login();
 
 header('X-Content-Type-Options: nosniff');
@@ -56,12 +57,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_role('ADMIN');
         $delId = (int)($_POST['id'] ?? 0);
         if ($delId > 0) {
+            $oldAsset = ba_asset_with_lokasi($pdo, $delId);
             $stmt = $pdo->prepare('DELETE FROM aset_inventaris WHERE id = ?');
             $stmt->execute([$delId]);
-            flash_set(
-                $stmt->rowCount() > 0 ? 'success' : 'error',
-                $stmt->rowCount() > 0 ? 'Aset beserta sub-unit dan riwayat opname berhasil dihapus.' : 'Aset tidak ditemukan.'
-            );
+            if ($stmt->rowCount() > 0 && $oldAsset) {
+                $ba = ba_create_from_asset($pdo, 'KELUAR', $oldAsset);
+                flash_set('success', 'Aset ' . $oldAsset['kode_inventaris'] . ' dihapus. Berita Acara ' . ($ba['nomor_ba'] ?? '') . ' telah dibuat.');
+            } else {
+                flash_set('error', 'Aset tidak ditemukan.');
+            }
         }
         header('Location: index.php');
         exit;
@@ -77,14 +81,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Staff hanya boleh mengubah field general (lokasi, pemakai, qty lapangan, kondisi)
         if (!$isAdmin) {
-            $chk = $pdo->prepare('SELECT id, kode_inventaris FROM aset_inventaris WHERE id = ? LIMIT 1');
-            $chk->execute([$postId]);
-            $existing = $chk->fetch();
+            $existing = ba_asset_with_lokasi($pdo, $postId);
             if (!$existing) {
                 flash_set('error', 'Data aset tidak ditemukan.');
                 header('Location: index.php');
                 exit;
             }
+            $oldLokasiId = $existing['lokasi_id'] !== null ? (int)$existing['lokasi_id'] : null;
 
             $lokasiRaw = trim((string)($_POST['lokasi_id'] ?? ''));
             $lokasiId = (ctype_digit($lokasiRaw) && (int)$lokasiRaw > 0) ? (int)$lokasiRaw : null;
@@ -106,7 +109,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  WHERE id = ?'
             );
             $upd->execute([$lokasiId, $pemakai, $qtyLap, $kondisi, $postId]);
-            flash_set('success', 'Data umum aset ' . $existing['kode_inventaris'] . ' berhasil diperbarui.');
+
+            $msg = 'Data umum aset ' . $existing['kode_inventaris'] . ' berhasil diperbarui.';
+            if ($oldLokasiId !== $lokasiId) {
+                $updatedAsset = ba_asset_with_lokasi($pdo, $postId) ?: $existing;
+                $ba = ba_create_from_asset($pdo, 'PINDAH', $updatedAsset, [
+                    'lokasi_lama' => (string)($existing['kode_lokasi'] ?? '-'),
+                    'lokasi_baru' => (string)($updatedAsset['kode_lokasi'] ?? '-'),
+                ]);
+                if ($ba) {
+                    $msg .= ' Berita Acara ' . $ba['nomor_ba'] . ' telah dibuat.';
+                }
+            }
+            flash_set('success', $msg);
             header('Location: detail.php?id=' . $postId);
             exit;
         }
@@ -196,6 +211,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             try {
                 if ($isEdit) {
+                    $before = ba_asset_with_lokasi($pdo, $postId);
+                    $oldLokasiId = ($before && $before['lokasi_id'] !== null) ? (int)$before['lokasi_id'] : null;
+
                     $upd = $pdo->prepare(
                         'UPDATE aset_inventaris SET
                             kode_inventaris = ?, kode_program = ?, status_kode = ?, entitas = ?,
@@ -212,24 +230,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $lokasiId, $pemakai, $qtyLap, $qtyCat,
                         $kondisi, $catatanIt, $keputusan, $postId,
                     ]);
-                    flash_set('success', 'Perubahan aset ' . $kodeInventaris . ' berhasil disimpan.');
+
+                    $msg = 'Perubahan aset ' . $kodeInventaris . ' berhasil disimpan.';
+                    if ($before && $oldLokasiId !== $lokasiId) {
+                        $after = ba_asset_with_lokasi($pdo, $postId) ?: $before;
+                        $ba = ba_create_from_asset($pdo, 'PINDAH', $after, [
+                            'lokasi_lama' => (string)($before['kode_lokasi'] ?? '-'),
+                            'lokasi_baru' => (string)($after['kode_lokasi'] ?? '-'),
+                        ]);
+                        if ($ba) {
+                            $msg .= ' Berita Acara ' . $ba['nomor_ba'] . ' telah dibuat.';
+                        }
+                    }
+                    flash_set('success', $msg);
                     header('Location: detail.php?id=' . $postId);
                     exit;
                 } else {
+                    $isPg = ba_is_pgsql($pdo);
                     $ins = $pdo->prepare(
                         'INSERT INTO aset_inventaris
                             (kode_inventaris, kode_program, status_kode, entitas, nama_aset, kategori_id, merk, tipe,
                              processor, ram, storage, tanggal_beli, harga, lokasi_id, pemakai,
                              qty_lapangan, qty_catatan, kondisi, catatan_it, keputusan)
                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                        . ($isPg ? ' RETURNING id' : '')
                     );
                     $ins->execute([
                         $kodeInventaris, $kodeProgram, $statusKode, $entitas, $namaAset, $kategoriId, $merk, $tipe,
                         $processor, $ram, $storage, $tanggalBeli, $harga, $lokasiId, $pemakai,
                         $qtyLap, $qtyCat, $kondisi, $catatanIt, $keputusan,
                     ]);
-                    $newId = (int)$pdo->lastInsertId();
-                    flash_set('success', 'Aset baru ' . $kodeInventaris . ' berhasil ditambahkan.');
+                    $newId = $isPg ? (int)$ins->fetchColumn() : (int)$pdo->lastInsertId();
+                    $createdAsset = $newId > 0 ? ba_asset_with_lokasi($pdo, $newId) : null;
+                    $ba = $createdAsset ? ba_create_from_asset($pdo, 'MASUK', $createdAsset) : null;
+                    $msg = 'Aset baru ' . $kodeInventaris . ' berhasil ditambahkan.';
+                    if ($ba) {
+                        $msg .= ' Berita Acara ' . $ba['nomor_ba'] . ' telah dibuat.';
+                    }
+                    flash_set('success', $msg);
                     header('Location: detail.php?id=' . $newId);
                     exit;
                 }
